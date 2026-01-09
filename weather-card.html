@@ -1,0 +1,1532 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Weather Cards</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            min-height: 100vh;
+            background: #050505;
+            font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Helvetica Neue', sans-serif;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 40px 20px;
+            position: relative;
+            overflow: hidden;
+            transition: background 0.8s ease;
+        }
+
+        /* 动态背景层 */
+        .weather-background {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 0;
+            pointer-events: none;
+            opacity: 0;
+            transition: opacity 0.8s ease;
+        }
+
+        .weather-background.active {
+            opacity: 1;
+        }
+
+        /* 晴天背景 */
+        .weather-background.sunny {
+            background: radial-gradient(ellipse at 30% 20%, rgba(255, 180, 80, 0.15) 0%, transparent 50%),
+                        radial-gradient(ellipse at 70% 80%, rgba(255, 200, 100, 0.1) 0%, transparent 50%),
+                        #0a0805;
+        }
+
+        .weather-background.sunny::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: radial-gradient(circle at 30% 20%, rgba(255, 200, 100, 0.05) 0%, transparent 70%);
+            animation: sunPulse 6s ease-in-out infinite;
+        }
+
+        .weather-background.sunny .sun-particle {
+            position: absolute;
+            width: 4px;
+            height: 4px;
+            background: rgba(255, 200, 100, 0.3);
+            border-radius: 50%;
+            animation: sunParticleFloat 8s ease-in-out infinite;
+        }
+
+        @keyframes sunPulse {
+            0%, 100% { opacity: 0.6; transform: scale(1); }
+            50% { opacity: 1; transform: scale(1.15); }
+        }
+
+        @keyframes sunParticleFloat {
+            0%, 100% { transform: translateY(0) scale(1); opacity: 0.3; }
+            50% { transform: translateY(-30px) scale(1.5); opacity: 0.6; }
+        }
+
+        /* 多云背景 */
+        .weather-background.cloudy {
+            background: linear-gradient(180deg, #0a0c10 0%, #0d0f12 100%);
+        }
+
+        .weather-background.cloudy::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 200%;
+            height: 100%;
+            background:
+                radial-gradient(ellipse 300px 100px at 20% 30%, rgba(150, 160, 180, 0.1) 0%, transparent 100%),
+                radial-gradient(ellipse 400px 120px at 60% 50%, rgba(140, 150, 170, 0.08) 0%, transparent 100%),
+                radial-gradient(ellipse 350px 110px at 80% 20%, rgba(160, 170, 190, 0.09) 0%, transparent 100%);
+            animation: cloudDrift 25s linear infinite;
+        }
+
+        .weather-background.cloudy .cloud-layer {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            opacity: 0.6;
+        }
+
+        @keyframes cloudDrift {
+            0% { transform: translateX(0); }
+            100% { transform: translateX(-50%); }
+        }
+
+        /* 雨天背景 */
+        .weather-background.rainy {
+            background: linear-gradient(180deg, #080c12 0%, #0a0d14 100%);
+        }
+
+        .rain-bg-container {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+        }
+
+        .rain-bg-drop {
+            position: absolute;
+            width: 1px;
+            height: 80px;
+            background: linear-gradient(to bottom, transparent, rgba(120, 160, 200, 0.1), transparent);
+            animation: rainFall 2s linear infinite;
+        }
+
+        @keyframes rainFall {
+            0% { transform: translateY(-100px); opacity: 0; }
+            10% { opacity: 1; }
+            90% { opacity: 1; }
+            100% { transform: translateY(100vh); opacity: 0; }
+        }
+
+        /* 雪天背景 */
+        .weather-background.snowy {
+            background: linear-gradient(180deg, #0c0f14 0%, #0e1116 100%);
+        }
+
+        .snow-bg-container {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+        }
+
+        .snow-bg-flake {
+            position: absolute;
+            background: rgba(255, 255, 255, 0.15);
+            border-radius: 50%;
+            animation: snowFall 10s linear infinite;
+        }
+
+        @keyframes snowFall {
+            0% { transform: translateY(-50px) rotate(0deg); opacity: 0; }
+            10% { opacity: 1; }
+            90% { opacity: 1; }
+            100% { transform: translateY(100vh) rotate(360deg); opacity: 0; }
+        }
+
+        .cards-container {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            gap: 24px;
+            flex-wrap: wrap;
+            max-width: 100%;
+            position: relative;
+            z-index: 1;
+        }
+
+        .weather-card {
+            width: 320px;
+            flex-shrink: 0;
+            background: linear-gradient(145deg, #1a1a1a, #0d0d0d);
+            border-radius: 44px;
+            padding: 36px 28px;
+            box-shadow:
+                0 0 0 1px rgba(255, 255, 255, 0.05),
+                0 20px 60px rgba(0, 0, 0, 0.6),
+                inset 0 1px 0 rgba(255, 255, 255, 0.05);
+            position: relative;
+            overflow: hidden;
+            cursor: pointer;
+            transition: transform 0.4s cubic-bezier(0.34, 1.56, 0.64, 1),
+                        box-shadow 0.4s ease;
+            transform-style: preserve-3d;
+            perspective: 1000px;
+        }
+
+        .weather-card:hover {
+            transform: translateY(-8px) rotateX(2deg);
+            box-shadow:
+                0 0 0 1px rgba(255, 255, 255, 0.08),
+                0 30px 80px rgba(0, 0, 0, 0.7),
+                inset 0 1px 0 rgba(255, 255, 255, 0.05);
+        }
+
+        .weather-card:active {
+            transform: translateY(-2px) scale(0.98);
+        }
+
+        .weather-card.clicking {
+            animation: cardBounce 0.5s cubic-bezier(0.34, 1.56, 0.64, 1);
+        }
+
+        @keyframes cardBounce {
+            0% { transform: translateY(-8px) scale(1); }
+            30% { transform: translateY(-16px) scale(1.02); }
+            50% { transform: translateY(-8px) scale(0.98); }
+            70% { transform: translateY(-12px) scale(1.01); }
+            100% { transform: translateY(-8px) scale(1); }
+        }
+
+        .weather-card.active {
+            box-shadow:
+                0 0 0 2px rgba(255, 200, 100, 0.4),
+                0 30px 80px rgba(0, 0, 0, 0.7),
+                inset 0 1px 0 rgba(255, 255, 255, 0.05);
+            transform: translateY(-8px);
+        }
+
+        .weather-card.cloudy.active {
+            box-shadow:
+                0 0 0 2px rgba(200, 210, 230, 0.4),
+                0 30px 80px rgba(0, 0, 0, 0.7),
+                inset 0 1px 0 rgba(255, 255, 255, 0.05);
+        }
+
+        .weather-card.rainy.active {
+            box-shadow:
+                0 0 0 2px rgba(150, 180, 220, 0.4),
+                0 30px 80px rgba(0, 0, 0, 0.7),
+                inset 0 1px 0 rgba(255, 255, 255, 0.05);
+        }
+
+        .weather-card.snowy.active {
+            box-shadow:
+                0 0 0 2px rgba(220, 235, 250, 0.4),
+                0 30px 80px rgba(0, 0, 0, 0.7),
+                inset 0 1px 0 rgba(255, 255, 255, 0.05);
+        }
+
+        /* 涟漪效果 */
+        .ripple {
+            position: absolute;
+            border-radius: 50%;
+            background: rgba(255, 255, 255, 0.1);
+            transform: scale(0);
+            animation: rippleEffect 0.6s ease-out;
+            pointer-events: none;
+        }
+
+        @keyframes rippleEffect {
+            to {
+                transform: scale(4);
+                opacity: 0;
+            }
+        }
+
+        .weather-card::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            height: 1px;
+            background: linear-gradient(90deg, transparent, rgba(255,255,255,0.1), transparent);
+        }
+
+        /* 顶部位置信息 */
+        .location {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+            color: rgba(255, 255, 255, 0.5);
+            font-size: 12px;
+            font-weight: 500;
+            letter-spacing: 0.5px;
+            text-transform: uppercase;
+            margin-bottom: 24px;
+        }
+
+        .location-dot {
+            width: 4px;
+            height: 4px;
+            background: rgba(255, 255, 255, 0.4);
+            border-radius: 50%;
+        }
+
+        /* 主温度区域 */
+        .main-display {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            margin-bottom: 28px;
+        }
+
+        .temperature-ring-container {
+            position: relative;
+            width: 160px;
+            height: 160px;
+            margin-bottom: 20px;
+        }
+
+        .temperature-ring {
+            width: 100%;
+            height: 100%;
+            transform: rotate(-90deg);
+        }
+
+        .ring-bg {
+            fill: none;
+            stroke: rgba(255, 255, 255, 0.05);
+            stroke-width: 2.5;
+        }
+
+        .ring-progress {
+            fill: none;
+            stroke-width: 2.5;
+            stroke-linecap: round;
+            stroke-dasharray: 565;
+            transition: stroke-dashoffset 1s ease-out;
+        }
+
+        .ring-ticks {
+            fill: none;
+            stroke: rgba(255, 255, 255, 0.08);
+            stroke-width: 1;
+        }
+
+        .temperature-center {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            text-align: center;
+        }
+
+        .temperature {
+            font-size: 56px;
+            font-weight: 200;
+            color: #ffffff;
+            letter-spacing: -3px;
+            line-height: 1;
+            display: inline-block;
+            transition: transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
+        }
+
+        .weather-card.active .temperature {
+            animation: temperaturePop 0.5s cubic-bezier(0.34, 1.56, 0.64, 1);
+        }
+
+        @keyframes temperaturePop {
+            0% { transform: scale(1); }
+            50% { transform: scale(1.1); }
+            100% { transform: scale(1); }
+        }
+
+        .temperature-unit {
+            font-size: 20px;
+            font-weight: 300;
+            color: rgba(255, 255, 255, 0.4);
+            vertical-align: top;
+            margin-left: 2px;
+        }
+
+        .condition {
+            font-size: 11px;
+            color: rgba(255, 255, 255, 0.4);
+            font-weight: 400;
+            letter-spacing: 1px;
+            text-transform: uppercase;
+            margin-top: 6px;
+            transition: opacity 0.3s ease, transform 0.3s ease;
+        }
+
+        .weather-card.active .condition {
+            animation: conditionFadeIn 0.6s ease;
+        }
+
+        @keyframes conditionFadeIn {
+            0% { opacity: 0; transform: translateY(10px); }
+            100% { opacity: 1; transform: translateY(0); }
+        }
+
+        /* 精密刻度条 */
+        .precision-bar {
+            display: flex;
+            justify-content: center;
+            gap: 2px;
+            margin-bottom: 24px;
+        }
+
+        .precision-bar-segment {
+            width: 3px;
+            height: 18px;
+            background: rgba(255, 255, 255, 0.08);
+            border-radius: 2px;
+            transition: all 0.4s cubic-bezier(0.34, 1.56, 0.64, 1);
+            transform: scaleY(0.8);
+            transform-origin: bottom;
+        }
+
+        .precision-bar-segment.active {
+            background: rgba(255, 255, 255, 0.3);
+            transform: scaleY(1);
+        }
+
+        .precision-bar-segment.highlight {
+            background: rgba(255, 255, 255, 0.6);
+            transform: scaleY(1.1);
+            animation: segmentPulse 2s ease-in-out infinite;
+        }
+
+        @keyframes segmentPulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.7; }
+        }
+
+        .weather-card.sunny .precision-bar-segment.active {
+            background: rgba(255, 200, 100, 0.4);
+            box-shadow: 0 0 8px rgba(255, 200, 100, 0.3);
+        }
+
+        .weather-card.sunny .precision-bar-segment.highlight {
+            background: rgba(255, 200, 100, 0.7);
+            box-shadow: 0 0 12px rgba(255, 200, 100, 0.5);
+        }
+
+        .weather-card.cloudy .precision-bar-segment.active {
+            background: rgba(200, 210, 230, 0.3);
+        }
+
+        .weather-card.cloudy .precision-bar-segment.highlight {
+            background: rgba(200, 210, 230, 0.5);
+            box-shadow: 0 0 10px rgba(200, 210, 230, 0.3);
+        }
+
+        .weather-card.rainy .precision-bar-segment.active {
+            background: rgba(150, 180, 220, 0.3);
+        }
+
+        .weather-card.rainy .precision-bar-segment.highlight {
+            background: rgba(150, 180, 220, 0.5);
+            box-shadow: 0 0 10px rgba(150, 180, 220, 0.3);
+        }
+
+        .weather-card.snowy .precision-bar-segment.active {
+            background: rgba(220, 235, 250, 0.3);
+        }
+
+        .weather-card.snowy .precision-bar-segment.highlight {
+            background: rgba(220, 235, 250, 0.5);
+            box-shadow: 0 0 10px rgba(220, 235, 250, 0.3);
+        }
+
+        /* 详细数据网格 */
+        .details-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 16px;
+            padding: 20px;
+            background: rgba(0, 0, 0, 0.3);
+            border-radius: 20px;
+            border: 1px solid rgba(255, 255, 255, 0.03);
+        }
+
+        .detail-item {
+            text-align: center;
+        }
+
+        .detail-icon {
+            width: 18px;
+            height: 18px;
+            margin: 0 auto 6px;
+            opacity: 0.5;
+        }
+
+        .detail-icon svg {
+            width: 100%;
+            height: 100%;
+            stroke: rgba(255, 255, 255, 0.5);
+            fill: none;
+            stroke-width: 1.5;
+        }
+
+        .detail-value {
+            font-size: 16px;
+            font-weight: 300;
+            color: #ffffff;
+            letter-spacing: -0.5px;
+            margin-bottom: 2px;
+        }
+
+        .detail-label {
+            font-size: 9px;
+            color: rgba(255, 255, 255, 0.3);
+            font-weight: 500;
+            letter-spacing: 0.5px;
+            text-transform: uppercase;
+        }
+
+        /* 小时预报 */
+        .hourly-forecast {
+            display: flex;
+            justify-content: space-between;
+            margin-top: 20px;
+            padding-top: 20px;
+            border-top: 1px solid rgba(255, 255, 255, 0.05);
+        }
+
+        .hour-item {
+            text-align: center;
+            flex: 1;
+        }
+
+        .hour-time {
+            font-size: 10px;
+            color: rgba(255, 255, 255, 0.3);
+            font-weight: 500;
+            margin-bottom: 6px;
+        }
+
+        .hour-temp {
+            font-size: 13px;
+            color: #ffffff;
+            font-weight: 300;
+        }
+
+        .hour-item.current .hour-time {
+            color: rgba(255, 255, 255, 0.6);
+        }
+
+        .hour-item.current .hour-temp {
+            color: rgba(255, 255, 255, 0.9);
+        }
+
+        /* 天气特定样式 - 晴天 */
+        .weather-card.sunny .ring-progress {
+            stroke: url(#sunnyGradient);
+        }
+
+        .weather-card.sunny .precision-bar-segment.active {
+            background: rgba(255, 200, 100, 0.4);
+        }
+
+        .weather-card.sunny .precision-bar-segment.highlight {
+            background: rgba(255, 200, 100, 0.7);
+        }
+
+        .weather-card.sunny .condition {
+            color: rgba(255, 220, 150, 0.5);
+        }
+
+        /* 天气特定样式 - 多云 */
+        .weather-card.cloudy .ring-progress {
+            stroke: url(#cloudyGradient);
+        }
+
+        .weather-card.cloudy .precision-bar-segment.active {
+            background: rgba(200, 210, 230, 0.3);
+        }
+
+        .weather-card.cloudy .precision-bar-segment.highlight {
+            background: rgba(200, 210, 230, 0.5);
+        }
+
+        .weather-card.cloudy .condition {
+            color: rgba(200, 210, 230, 0.5);
+        }
+
+        /* 天气特定样式 - 雨天 */
+        .weather-card.rainy .ring-progress {
+            stroke: url(#rainyGradient);
+        }
+
+        .weather-card.rainy .precision-bar-segment.active {
+            background: rgba(150, 180, 220, 0.3);
+        }
+
+        .weather-card.rainy .precision-bar-segment.highlight {
+            background: rgba(150, 180, 220, 0.5);
+        }
+
+        .weather-card.rainy .condition {
+            color: rgba(150, 180, 220, 0.5);
+        }
+
+        /* 天气特定样式 - 雪天 */
+        .weather-card.snowy .ring-progress {
+            stroke: url(#snowyGradient);
+        }
+
+        .weather-card.snowy .precision-bar-segment.active {
+            background: rgba(220, 235, 250, 0.3);
+        }
+
+        .weather-card.snowy .precision-bar-segment.highlight {
+            background: rgba(220, 235, 250, 0.5);
+        }
+
+        .weather-card.snowy .condition {
+            color: rgba(220, 235, 250, 0.5);
+        }
+
+        /* 动画 */
+        @keyframes pulse {
+            0%, 100% { opacity: 0.4; }
+            50% { opacity: 0.6; }
+        }
+
+        .location-dot {
+            animation: pulse 3s ease-in-out infinite;
+        }
+
+        /* 湿度圆形指示器 */
+        .humidity-indicator {
+            position: relative;
+            width: 36px;
+            height: 36px;
+            margin: 0 auto 6px;
+        }
+
+        .humidity-circle {
+            fill: none;
+            stroke: rgba(255, 255, 255, 0.1);
+            stroke-width: 2;
+            transform: rotate(-90deg);
+            transform-origin: center;
+        }
+
+        .humidity-fill {
+            fill: none;
+            stroke: rgba(255, 255, 255, 0.5);
+            stroke-width: 2;
+            stroke-linecap: round;
+            transform: rotate(-90deg);
+            transform-origin: center;
+            stroke-dasharray: 100;
+            transition: stroke-dashoffset 1s ease-out;
+        }
+
+        .humidity-center-text {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            font-size: 9px;
+            color: rgba(255, 255, 255, 0.6);
+            font-weight: 500;
+        }
+
+        /* 雨滴动画 */
+        .rain-container {
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            overflow: hidden;
+            pointer-events: none;
+        }
+
+        .raindrop {
+            position: absolute;
+            width: 2px;
+            height: 20px;
+            background: linear-gradient(to bottom, transparent, rgba(150, 180, 220, 0.6), rgba(150, 180, 220, 0.3));
+            border-radius: 2px;
+            animation: rainDropFall 2s ease-in infinite;
+        }
+
+        .raindrop.bouncing {
+            animation: rainDropBounce 0.8s ease-out forwards;
+        }
+
+        @keyframes rainDropFall {
+            0% {
+                transform: translateY(-30px) scaleY(1);
+                opacity: 0;
+            }
+            10% {
+                opacity: 0.8;
+            }
+            90% {
+                opacity: 0.8;
+                transform: translateY(calc(100% + 100px)) scaleY(1);
+            }
+            100% {
+                opacity: 0;
+                transform: translateY(calc(100% + 120px)) scaleY(1.5);
+            }
+        }
+
+        @keyframes rainDropBounce {
+            0% {
+                transform: translateY(0) scaleY(1);
+                opacity: 1;
+            }
+            40% {
+                transform: translateY(-15px) scaleY(0.8);
+                opacity: 0.9;
+            }
+            60% {
+                transform: translateY(-8px) scaleY(1.2);
+                opacity: 0.7;
+            }
+            100% {
+                transform: translateY(60px) scaleY(0.5);
+                opacity: 0;
+            }
+        }
+
+        /* 雨滴溅起效果 */
+        .splash-drop {
+            position: absolute;
+            width: 3px;
+            height: 3px;
+            background: rgba(150, 180, 220, 0.6);
+            border-radius: 50%;
+            animation: splashDrop 1s ease-out forwards;
+        }
+
+        @keyframes splashDrop {
+            0% {
+                transform: translate(0, 0) scale(1);
+                opacity: 0.8;
+            }
+            100% {
+                transform: translate(var(--splash-x), 60px) scale(0.3);
+                opacity: 0;
+            }
+        }
+
+        /* 雨天卡片特殊效果 */
+        .weather-card.rainy .rain-container {
+            opacity: 1;
+        }
+
+        .weather-card:not(.rainy) .rain-container {
+            opacity: 0;
+            transition: opacity 0.5s ease;
+        }
+
+        .weather-card.rainy.active .rain-container {
+            opacity: 1;
+        }
+
+        /* 卡片顶部雨滴溅起效果 */
+        .rain-splash-top {
+            position: absolute;
+            top: -2px;
+            left: 0;
+            right: 0;
+            height: 30px;
+            pointer-events: none;
+            z-index: 10;
+        }
+
+        .top-splash-drop {
+            position: absolute;
+            width: 3px;
+            height: 3px;
+            background: rgba(150, 180, 220, 0.8);
+            border-radius: 50%;
+            animation: topSplashDrop 0.7s ease-out forwards;
+        }
+
+        @keyframes topSplashDrop {
+            0% {
+                transform: translate(0, -5px) scale(1);
+                opacity: 1;
+            }
+            30% {
+                transform: translate(var(--splash-x), -12px) scale(0.9);
+                opacity: 0.9;
+            }
+            100% {
+                transform: translate(var(--splash-x), 30px) scale(0.2);
+                opacity: 0;
+            }
+        }
+
+        /* 雪花动画 */
+        .snow-container {
+            position: absolute;
+            top: 60px;
+            left: 0;
+            right: 0;
+            height: 100px;
+            overflow: hidden;
+            pointer-events: none;
+        }
+
+        .snowflake {
+            position: absolute;
+            width: 4px;
+            height: 4px;
+            background: rgba(255, 255, 255, 0.3);
+            border-radius: 50%;
+            animation: snowfall 3s linear infinite;
+        }
+
+        @keyframes snowfall {
+            0% { transform: translateY(-10px) rotate(0deg); opacity: 0; }
+            20% { opacity: 1; }
+            100% { transform: translateY(100px) rotate(360deg); opacity: 0; }
+        }
+
+        /* 太阳光芒 */
+        .sun-rays {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: 140px;
+            height: 140px;
+            pointer-events: none;
+            animation: sunRaysRotate 60s linear infinite;
+        }
+
+        .weather-card.active .sun-rays {
+            animation: sunRaysRotate 20s linear infinite;
+        }
+
+        @keyframes sunRaysRotate {
+            from { transform: translate(-50%, -50%) rotate(0deg); }
+            to { transform: translate(-50%, -50%) rotate(360deg); }
+        }
+
+        .sun-ray {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            width: 2px;
+            height: 12px;
+            background: linear-gradient(to bottom, rgba(255, 200, 100, 0.4), transparent);
+            transform-origin: center 70px;
+            animation: rayPulse 3s ease-in-out infinite;
+        }
+
+        @keyframes rayPulse {
+            0%, 100% {
+                opacity: 0.3;
+                transform: scaleX(1) translateY(0);
+            }
+            50% {
+                opacity: 0.7;
+                transform: scaleX(2) translateY(-2px);
+            }
+        }
+
+        /* 响应式 */
+        @media (max-width: 1400px) {
+            body {
+                align-items: flex-start;
+                padding-top: 60px;
+            }
+        }
+
+        @media (max-width: 768px) {
+            body {
+                padding: 40px 20px;
+            }
+
+            .cards-container {
+                flex-direction: column;
+            }
+
+            .weather-card {
+                width: 100%;
+                max-width: 380px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <!-- 动态背景层 -->
+    <div class="weather-background sunny" id="bg-sunny"></div>
+    <div class="weather-background cloudy" id="bg-cloudy"></div>
+    <div class="weather-background rainy" id="bg-rainy">
+        <div class="rain-bg-container" id="rain-bg-container"></div>
+    </div>
+    <div class="weather-background snowy" id="bg-snowy">
+        <div class="snow-bg-container" id="snow-bg-container"></div>
+    </div>
+
+    <div class="cards-container">
+
+        <!-- 晴天卡片 -->
+        <div class="weather-card sunny" data-weather="sunny">
+            <svg width="0" height="0">
+                <defs>
+                    <linearGradient id="sunnyGradient" x1="0%" y1="0%" x2="100%" y2="0%">
+                        <stop offset="0%" style="stop-color:rgba(255,200,100,0.4);"/>
+                        <stop offset="100%" style="stop-color:rgba(255,220,150,0.7);"/>
+                    </linearGradient>
+                </defs>
+            </svg>
+
+            <div class="location">
+                <span class="location-dot"></span>
+                <span>Los Angeles</span>
+            </div>
+
+            <div class="main-display">
+                <div class="temperature-ring-container">
+                    <svg class="temperature-ring" viewBox="0 0 200 200">
+                        <circle class="ring-bg" cx="100" cy="100" r="80"/>
+                        <g class="ticks" id="ticks-sunny"></g>
+                        <circle class="ring-progress" cx="100" cy="100" r="80" data-offset="120"/>
+                    </svg>
+                    <div class="sun-rays" id="sunRays"></div>
+                    <div class="temperature-center">
+                        <div class="temperature">32<span class="temperature-unit">°</span></div>
+                        <div class="condition">Sunny</div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="precision-bar" data-segments="38" data-active="35"></div>
+
+            <div class="details-grid">
+                <div class="detail-item">
+                    <div class="detail-value">34°</div>
+                    <div class="detail-label">体感</div>
+                </div>
+                <div class="detail-item">
+                    <div class="humidity-indicator">
+                        <svg viewBox="0 0 40 40">
+                            <circle class="humidity-circle" cx="20" cy="20" r="16"/>
+                            <circle class="humidity-fill" cx="20" cy="20" r="16" data-offset="70"/>
+                        </svg>
+                        <span class="humidity-center-text">30%</span>
+                    </div>
+                </div>
+                <div class="detail-item">
+                    <div class="detail-value">8</div>
+                    <div class="detail-label">km/h</div>
+                </div>
+            </div>
+
+            <div class="hourly-forecast">
+                <div class="hour-item current">
+                    <div class="hour-time">现在</div>
+                    <div class="hour-temp">32°</div>
+                </div>
+                <div class="hour-item">
+                    <div class="hour-time">14:00</div>
+                    <div class="hour-temp">33°</div>
+                </div>
+                <div class="hour-item">
+                    <div class="hour-time">15:00</div>
+                    <div class="hour-temp">34°</div>
+                </div>
+                <div class="hour-item">
+                    <div class="hour-time">16:00</div>
+                    <div class="hour-temp">32°</div>
+                </div>
+                <div class="hour-item">
+                    <div class="hour-time">17:00</div>
+                    <div class="hour-temp">30°</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 多云卡片 -->
+        <div class="weather-card cloudy" data-weather="cloudy">
+            <svg width="0" height="0">
+                <defs>
+                    <linearGradient id="cloudyGradient" x1="0%" y1="0%" x2="100%" y2="0%">
+                        <stop offset="0%" style="stop-color:rgba(180,195,215,0.3);"/>
+                        <stop offset="100%" style="stop-color:rgba(200,210,230,0.5);"/>
+                    </linearGradient>
+                </defs>
+            </svg>
+
+            <div class="location">
+                <span class="location-dot"></span>
+                <span>Shanghai</span>
+            </div>
+
+            <div class="main-display">
+                <div class="temperature-ring-container">
+                    <svg class="temperature-ring" viewBox="0 0 200 200">
+                        <circle class="ring-bg" cx="100" cy="100" r="80"/>
+                        <g class="ticks" id="ticks-cloudy"></g>
+                        <circle class="ring-progress" cx="100" cy="100" r="80" data-offset="170"/>
+                    </svg>
+                    <div class="temperature-center">
+                        <div class="temperature">23<span class="temperature-unit">°</span></div>
+                        <div class="condition">Partly Cloudy</div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="precision-bar" data-segments="40" data-active="28"></div>
+
+            <div class="details-grid">
+                <div class="detail-item">
+                    <div class="detail-value">21°</div>
+                    <div class="detail-label">体感</div>
+                </div>
+                <div class="detail-item">
+                    <div class="humidity-indicator">
+                        <svg viewBox="0 0 40 40">
+                            <circle class="humidity-circle" cx="20" cy="20" r="16"/>
+                            <circle class="humidity-fill" cx="20" cy="20" r="16" data-offset="40"/>
+                        </svg>
+                        <span class="humidity-center-text">60%</span>
+                    </div>
+                </div>
+                <div class="detail-item">
+                    <div class="detail-value">12</div>
+                    <div class="detail-label">km/h</div>
+                </div>
+            </div>
+
+            <div class="hourly-forecast">
+                <div class="hour-item current">
+                    <div class="hour-time">现在</div>
+                    <div class="hour-temp">23°</div>
+                </div>
+                <div class="hour-item">
+                    <div class="hour-time">14:00</div>
+                    <div class="hour-temp">24°</div>
+                </div>
+                <div class="hour-item">
+                    <div class="hour-time">15:00</div>
+                    <div class="hour-temp">24°</div>
+                </div>
+                <div class="hour-item">
+                    <div class="hour-time">16:00</div>
+                    <div class="hour-temp">22°</div>
+                </div>
+                <div class="hour-item">
+                    <div class="hour-time">17:00</div>
+                    <div class="hour-temp">21°</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 雨天卡片 -->
+        <div class="weather-card rainy" data-weather="rainy">
+            <svg width="0" height="0">
+                <defs>
+                    <linearGradient id="rainyGradient" x1="0%" y1="0%" x2="100%" y2="0%">
+                        <stop offset="0%" style="stop-color:rgba(120,160,200,0.3);"/>
+                        <stop offset="100%" style="stop-color:rgba(150,180,220,0.5);"/>
+                    </linearGradient>
+                </defs>
+            </svg>
+
+            <div class="rain-container" id="rain-container"></div>
+            <div class="rain-splash-top" id="rain-splash-top"></div>
+
+            <div class="location">
+                <span class="location-dot"></span>
+                <span>London</span>
+            </div>
+
+            <div class="main-display">
+                <div class="temperature-ring-container">
+                    <svg class="temperature-ring" viewBox="0 0 200 200">
+                        <circle class="ring-bg" cx="100" cy="100" r="80"/>
+                        <g class="ticks" id="ticks-rainy"></g>
+                        <circle class="ring-progress" cx="100" cy="100" r="80" data-offset="280"/>
+                    </svg>
+                    <div class="temperature-center">
+                        <div class="temperature">14<span class="temperature-unit">°</span></div>
+                        <div class="condition">Rainy</div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="precision-bar" data-segments="40" data-active="18"></div>
+
+            <div class="details-grid">
+                <div class="detail-item">
+                    <div class="detail-value">12°</div>
+                    <div class="detail-label">体感</div>
+                </div>
+                <div class="detail-item">
+                    <div class="humidity-indicator">
+                        <svg viewBox="0 0 40 40">
+                            <circle class="humidity-circle" cx="20" cy="20" r="16"/>
+                            <circle class="humidity-fill" cx="20" cy="20" r="16" data-offset="20"/>
+                        </svg>
+                        <span class="humidity-center-text">85%</span>
+                    </div>
+                </div>
+                <div class="detail-item">
+                    <div class="detail-value">18</div>
+                    <div class="detail-label">km/h</div>
+                </div>
+            </div>
+
+            <div class="hourly-forecast">
+                <div class="hour-item current">
+                    <div class="hour-time">现在</div>
+                    <div class="hour-temp">14°</div>
+                </div>
+                <div class="hour-item">
+                    <div class="hour-time">14:00</div>
+                    <div class="hour-temp">13°</div>
+                </div>
+                <div class="hour-item">
+                    <div class="hour-time">15:00</div>
+                    <div class="hour-temp">13°</div>
+                </div>
+                <div class="hour-item">
+                    <div class="hour-time">16:00</div>
+                    <div class="hour-temp">12°</div>
+                </div>
+                <div class="hour-item">
+                    <div class="hour-time">17:00</div>
+                    <div class="hour-temp">12°</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 雪天卡片 -->
+        <div class="weather-card snowy" data-weather="snowy">
+            <svg width="0" height="0">
+                <defs>
+                    <linearGradient id="snowyGradient" x1="0%" y1="0%" x2="100%" y2="0%">
+                        <stop offset="0%" style="stop-color:rgba(200,225,245,0.3);"/>
+                        <stop offset="100%" style="stop-color:rgba(220,235,250,0.5);"/>
+                    </linearGradient>
+                </defs>
+            </svg>
+
+            <div class="snow-container" id="snow-container"></div>
+
+            <div class="location">
+                <span class="location-dot"></span>
+                <span>Hokkaido</span>
+            </div>
+
+            <div class="main-display">
+                <div class="temperature-ring-container">
+                    <svg class="temperature-ring" viewBox="0 0 200 200">
+                        <circle class="ring-bg" cx="100" cy="100" r="80"/>
+                        <g class="ticks" id="ticks-snowy"></g>
+                        <circle class="ring-progress" cx="100" cy="100" r="80" data-offset="380"/>
+                    </svg>
+                    <div class="temperature-center">
+                        <div class="temperature">-5<span class="temperature-unit">°</span></div>
+                        <div class="condition">Snow</div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="precision-bar" data-segments="40" data-active="8"></div>
+
+            <div class="details-grid">
+                <div class="detail-item">
+                    <div class="detail-value">-9°</div>
+                    <div class="detail-label">体感</div>
+                </div>
+                <div class="detail-item">
+                    <div class="humidity-indicator">
+                        <svg viewBox="0 0 40 40">
+                            <circle class="humidity-circle" cx="20" cy="20" r="16"/>
+                            <circle class="humidity-fill" cx="20" cy="20" r="16" data-offset="35"/>
+                        </svg>
+                        <span class="humidity-center-text">65%</span>
+                    </div>
+                </div>
+                <div class="detail-item">
+                    <div class="detail-value">22</div>
+                    <div class="detail-label">km/h</div>
+                </div>
+            </div>
+
+            <div class="hourly-forecast">
+                <div class="hour-item current">
+                    <div class="hour-time">现在</div>
+                    <div class="hour-temp">-5°</div>
+                </div>
+                <div class="hour-item">
+                    <div class="hour-time">14:00</div>
+                    <div class="hour-temp">-4°</div>
+                </div>
+                <div class="hour-item">
+                    <div class="hour-time">15:00</div>
+                    <div class="hour-temp">-6°</div>
+                </div>
+                <div class="hour-item">
+                    <div class="hour-time">16:00</div>
+                    <div class="hour-temp">-7°</div>
+                </div>
+                <div class="hour-item">
+                    <div class="hour-time">17:00</div>
+                    <div class="hour-temp">-8°</div>
+                </div>
+            </div>
+        </div>
+
+    </div>
+
+    <script>
+        // 生成精密刻度
+        function generateTicks(containerId, radius = 80) {
+            const ticksGroup = document.getElementById(containerId);
+            if (!ticksGroup) return;
+            const centerX = 100;
+            const centerY = 100;
+            const numTicks = 48;
+
+            for (let i = 0; i < numTicks; i++) {
+                const angle = (i / numTicks) * Math.PI * 2;
+                const isMajor = i % 4 === 0;
+                const tickLength = isMajor ? 6 : 3;
+                const tickWidth = isMajor ? 1 : 0.5;
+
+                const x1 = centerX + Math.cos(angle) * (radius - tickLength);
+                const y1 = centerY + Math.sin(angle) * (radius - tickLength);
+                const x2 = centerX + Math.cos(angle) * radius;
+                const y2 = centerY + Math.sin(angle) * radius;
+
+                const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+                line.setAttribute('x1', x1);
+                line.setAttribute('y1', y1);
+                line.setAttribute('x2', x2);
+                line.setAttribute('y2', y2);
+                line.setAttribute('class', 'ring-ticks');
+                line.setAttribute('stroke-width', tickWidth);
+                line.setAttribute('stroke-opacity', isMajor ? '0.15' : '0.08');
+
+                ticksGroup.appendChild(line);
+            }
+        }
+
+        // 生成精密刻度条
+        function generatePrecisionBar(bar) {
+            const segments = parseInt(bar.dataset.segments) || 40;
+            const activeSegments = parseInt(bar.dataset.active) || 20;
+
+            for (let i = 0; i < segments; i++) {
+                const segment = document.createElement('div');
+                segment.className = 'precision-bar-segment';
+
+                // 添加延迟动画
+                segment.style.transitionDelay = `${i * 0.015}s`;
+
+                if (i < activeSegments) {
+                    segment.classList.add('active');
+                }
+                if (i === activeSegments - 1) {
+                    segment.classList.add('highlight');
+                }
+
+                bar.appendChild(segment);
+            }
+        }
+
+        // 生成太阳光芒
+        function generateSunRays() {
+            const container = document.getElementById('sunRays');
+            if (!container) return;
+            const numRays = 12;
+
+            for (let i = 0; i < numRays; i++) {
+                const ray = document.createElement('div');
+                ray.className = 'sun-ray';
+                ray.style.transform = `rotate(${(360 / numRays) * i}deg)`;
+                ray.style.animationDelay = `${i * 0.2}s`;
+                container.appendChild(ray);
+            }
+        }
+
+        // 生成雨滴和反弹效果
+        function generateRaindrops() {
+            const container = document.getElementById('rain-container');
+            if (!container) return;
+            const numDrops = 25;
+
+            // 持续生成雨滴
+            function createRaindrop() {
+                const drop = document.createElement('div');
+                drop.className = 'raindrop';
+                const startX = Math.random() * 100;
+                drop.style.left = `${startX}%`;
+                drop.style.animationDuration = `${1.2 + Math.random() * 0.8}s`;
+                container.appendChild(drop);
+
+                // 监听动画结束，创建反弹效果
+                drop.addEventListener('animationend', () => {
+                    drop.remove();
+                    createSplash(startX);
+                });
+            }
+
+            // 创建溅起效果
+            function createSplash(x) {
+                const numSplashDrops = 3 + Math.floor(Math.random() * 4);
+                for (let i = 0; i < numSplashDrops; i++) {
+                    const splash = document.createElement('div');
+                    splash.className = 'splash-drop';
+                    splash.style.left = `${x}%`;
+                    splash.style.bottom = '0';
+
+                    // 随机溅起方向（向左或向右）
+                    const direction = Math.random() > 0.5 ? 1 : -1;
+                    const distance = 10 + Math.random() * 30;
+                    splash.style.setProperty('--splash-x', `${direction * distance}px`);
+                    splash.style.animationDelay = `${Math.random() * 0.2}s`;
+
+                    container.appendChild(splash);
+
+                    splash.addEventListener('animationend', () => splash.remove());
+                }
+            }
+
+            // 初始创建一些雨滴
+            for (let i = 0; i < numDrops; i++) {
+                setTimeout(() => createRaindrop(), Math.random() * 2000);
+            }
+
+            // 持续生成雨滴
+            setInterval(() => {
+                if (document.querySelectorAll('.raindrop').length < numDrops) {
+                    createRaindrop();
+                }
+            }, 100);
+
+            // 生成顶部溅起效果
+            generateTopSplash();
+        }
+
+        // 生成卡片顶部雨滴溅起效果
+        function generateTopSplash() {
+            const container = document.getElementById('rain-splash-top');
+            if (!container) return;
+
+            function createSplash() {
+                const splash = document.createElement('div');
+                splash.className = 'top-splash-drop';
+                const x = Math.random() * 100;
+                splash.style.left = `${x}%`;
+
+                // 随机溅起方向（向左或向右）
+                const direction = Math.random() > 0.5 ? 1 : -1;
+                const distance = 5 + Math.random() * 15;
+                splash.style.setProperty('--splash-x', `${direction * distance}px`);
+
+                container.appendChild(splash);
+
+                splash.addEventListener('animationend', () => splash.remove());
+            }
+
+            // 持续生成溅起效果（模拟背景雨滴打在卡片顶部）
+            setInterval(() => {
+                if (container.children.length < 15) {
+                    createSplash();
+                }
+            }, 80);
+        }
+
+        // 生成雪花
+        function generateSnowflakes() {
+            const container = document.getElementById('snow-container');
+            if (!container) return;
+            const numFlakes = 20;
+
+            for (let i = 0; i < numFlakes; i++) {
+                const flake = document.createElement('div');
+                flake.className = 'snowflake';
+                flake.style.left = `${Math.random() * 100}%`;
+                flake.style.animationDelay = `${Math.random() * 3}s`;
+                flake.style.animationDuration = `${2 + Math.random() * 2}s`;
+                flake.style.width = `${2 + Math.random() * 4}px`;
+                flake.style.height = flake.style.width;
+                container.appendChild(flake);
+            }
+        }
+
+        // 设置圆环进度
+        function setRingProgress() {
+            const progressCircles = document.querySelectorAll('.ring-progress[data-offset]');
+            progressCircles.forEach(circle => {
+                const offset = circle.dataset.offset;
+                setTimeout(() => {
+                    circle.style.strokeDashoffset = offset;
+                }, 100);
+            });
+
+            const humidityFills = document.querySelectorAll('.humidity-fill[data-offset]');
+            humidityFills.forEach(circle => {
+                const offset = circle.dataset.offset;
+                circle.style.strokeDashoffset = offset;
+            });
+        }
+
+        // 初始化
+        document.addEventListener('DOMContentLoaded', () => {
+            // 生成刻度
+            generateTicks('ticks-sunny');
+            generateTicks('ticks-cloudy');
+            generateTicks('ticks-rainy');
+            generateTicks('ticks-snowy');
+
+            // 生成刻度条
+            document.querySelectorAll('.precision-bar[data-segments]').forEach(generatePrecisionBar);
+
+            // 生成天气效果
+            generateSunRays();
+            generateRaindrops();
+            generateSnowflakes();
+
+            // 设置进度
+            setRingProgress();
+
+            // 生成背景雨滴
+            generateBackgroundRain();
+
+            // 生成背景雪花
+            generateBackgroundSnow();
+
+            // 卡片点击事件
+            const cards = document.querySelectorAll('.weather-card');
+            cards.forEach(card => {
+                // 涟漪效果
+                card.addEventListener('click', function(e) {
+                    const rect = card.getBoundingClientRect();
+                    const x = e.clientX - rect.left;
+                    const y = e.clientY - rect.top;
+
+                    const ripple = document.createElement('span');
+                    ripple.className = 'ripple';
+                    ripple.style.left = `${x}px`;
+                    ripple.style.top = `${y}px`;
+                    ripple.style.width = ripple.style.height = '20px';
+                    ripple.style.marginLeft = ripple.style.marginTop = '-10px';
+
+                    card.appendChild(ripple);
+
+                    setTimeout(() => ripple.remove(), 600);
+
+                    // 添加弹跳动画类
+                    card.classList.add('clicking');
+                    setTimeout(() => card.classList.remove('clicking'), 500);
+
+                    // 延迟切换active状态，让弹跳动画先播放
+                    setTimeout(() => {
+                        const weather = card.dataset.weather;
+
+                        // 移除所有active状态
+                        cards.forEach(c => c.classList.remove('active'));
+                        document.querySelectorAll('.weather-background').forEach(bg => bg.classList.remove('active'));
+
+                        // 添加当前active状态
+                        card.classList.add('active');
+                        document.getElementById(`bg-${weather}`).classList.add('active');
+                    }, 100);
+                });
+            });
+
+            // 默认激活第一个卡片（不触发涟漪）
+            setTimeout(() => {
+                cards[0].classList.add('active');
+                document.getElementById('bg-sunny').classList.add('active');
+            }, 500);
+        });
+
+        // 生成背景雨滴
+        function generateBackgroundRain() {
+            const container = document.getElementById('rain-bg-container');
+            if (!container) return;
+            const numDrops = 100;
+
+            for (let i = 0; i < numDrops; i++) {
+                const drop = document.createElement('div');
+                drop.className = 'rain-bg-drop';
+                drop.style.left = `${Math.random() * 100}%`;
+                drop.style.animationDelay = `${Math.random() * 2}s`;
+                drop.style.animationDuration = `${1 + Math.random()}s`;
+                drop.style.height = `${60 + Math.random() * 60}px`;
+                container.appendChild(drop);
+            }
+        }
+
+        // 生成背景雪花
+        function generateBackgroundSnow() {
+            const container = document.getElementById('snow-bg-container');
+            if (!container) return;
+            const numFlakes = 80;
+
+            for (let i = 0; i < numFlakes; i++) {
+                const flake = document.createElement('div');
+                flake.className = 'snow-bg-flake';
+                flake.style.left = `${Math.random() * 100}%`;
+                flake.style.animationDelay = `${Math.random() * 5}s`;
+                flake.style.animationDuration = `${5 + Math.random() * 5}s`;
+                flake.style.width = `${2 + Math.random() * 4}px`;
+                flake.style.height = flake.style.width;
+                container.appendChild(flake);
+            }
+        }
+
+        // 生成太阳粒子
+        function generateSunParticles() {
+            const container = document.getElementById('bg-sunny');
+            if (!container) return;
+            const numParticles = 20;
+
+            for (let i = 0; i < numParticles; i++) {
+                const particle = document.createElement('div');
+                particle.className = 'sun-particle';
+                particle.style.left = `${20 + Math.random() * 40}%`;
+                particle.style.top = `${20 + Math.random() * 40}%`;
+                particle.style.animationDelay = `${Math.random() * 8}s`;
+                container.appendChild(particle);
+            }
+        }
+
+        // 调用生成太阳粒子
+        generateSunParticles();
+    </script>
+</body>
+</html>
